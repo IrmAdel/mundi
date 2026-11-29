@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas Mundial & Criador de Fronteiras</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Cinzel & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet 1.9.4 CSS (sem atributos integrity que possam bloquear em proxies/sandboxes) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- TopoJSON Client para malha cartográfica oficial da Terra (world-atlas) -->
+    <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+    
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mythic: ['Cinzel', 'serif'],
+                    },
+                    colors: {
+                        obsidian: '#090d16',
+                        slatepanel: '#111827',
+                        goldaccent: '#f59e0b',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Requisito 1: Container de tela cheia robusto */
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #090d16;
+            color: #f3f4f6;
+        }
+
+        #app-wrapper {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #map-container {
+            flex: 1;
+            height: 100vh;
+            width: 100%;
+            min-height: 500px;
+            position: relative;
+            z-index: 1;
+            background-color: #070b14;
+        }
+
+        #map {
+            height: 100vh;
+            width: 100%;
+            min-height: 500px;
+            position: relative;
+            z-index: 1;
+            background-color: #0b1322;
+        }
+
+        /* Tema claro quando mapa político/físico claro estiver ativo */
+        #map.theme-light {
+            background-color: #aad3df;
+        }
+
+        .cursor-crosshair #map,
+        .cursor-crosshair .leaflet-grab {
+            cursor: crosshair !important;
+        }
+
+        /* Popups do Leaflet */
+        .leaflet-popup-content-wrapper {
+            background: rgba(15, 23, 42, 0.96);
+            backdrop-filter: blur(8px);
+            color: #f8fafc;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 12px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+        }
+        .leaflet-popup-tip {
+            background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+        }
+        .leaflet-popup-close-button {
+            color: #94a3b8 !important;
+            padding: 6px 8px !important;
+        }
+        .leaflet-popup-close-button:hover {
+            color: #f59e0b !important;
+        }
+
+        /* Controles de Zoom */
+        .leaflet-control-zoom a {
+            background-color: #111827 !important;
+            color: #f3f4f6 !important;
+            border-color: #374151 !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background-color: #1f2937 !important;
+            color: #f59e0b !important;
+        }
+
+        /* Marcadores customizados dos Reinos */
+        .custom-pin-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform: translate(-50%, -100%);
+            transition: transform 0.18s ease;
+            pointer-events: auto;
+        }
+        .custom-pin-wrapper:hover {
+            transform: translate(-50%, -106%) scale(1.06);
+            z-index: 1200 !important;
+        }
+        .pin-badge {
+            width: 38px;
+            height: 38px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2.5px solid #fef3c7;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75);
+        }
+        .pin-badge-inner {
+            transform: rotate(45deg);
+            font-family: 'Cinzel', serif;
+            font-weight: 800;
+            font-size: 15px;
+            color: #ffffff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+        }
+        .pin-label {
+            margin-top: 4px;
+            background: rgba(9, 13, 22, 0.92);
+            border: 1px solid rgba(254, 243, 199, 0.35);
+            padding: 3px 8px;
+            border-radius: 6px;
+            white-space: nowrap;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Alças de edição de vértices */
+        .vertex-handle {
+            width: 14px;
+            height: 14px;
+            background: #fef3c7;
+            border: 3px solid #d97706;
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.85);
+            cursor: move;
+        }
+        .vertex-handle-first {
+            background: #10b981;
+            border-color: #ffffff;
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #090d16;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #374151;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #f59e0b;
+        }
+    </style>
+</head>
+<body class="select-none">
+
+    <div id="app-wrapper">
+        <!-- Painel Lateral Recolhível ("Atlas Mundial") -->
+        <aside id="sidebar" class="fixed md:relative z-30 inset-y-0 left-0 w-80 sm:w-96 bg-slatepanel border-r border-gray-800 flex flex-col transition-all duration-300 ease-in-out transform translate-x-0 shadow-2xl shrink-0">
+            
+            <!-- Cabeçalho -->
+            <div class="p-4 border-b border-gray-800 bg-gradient-to-r from-obsidian via-slatepanel to-obsidian flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-inner">
+                        <i class="fa-solid fa-earth-americas text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-mythic font-bold text-base sm:text-lg tracking-wider text-amber-100 leading-tight">ATLAS MUNDIAL</h1>
+                        <p class="text-[11px] text-amber-400/85 font-medium tracking-wide uppercase">Criador de Fronteiras</p>
+                    </div>
+                </div>
+                <button id="toggleSidebarInsideBtn" onclick="toggleSidebar()" class="p-2 rounded-lg text-gray-400 hover:text-amber-300 hover:bg-gray-800 transition-colors" title="Recolher Painel">
+                    <i class="fa-solid fa-angles-left text-base"></i>
+                </button>
+            </div>
+
+            <!-- Botões Principais de Ação -->
+            <div class="p-3 border-b border-gray-800 bg-obsidian/70 space-y-2">
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="toolAddLocBtn" onclick="setMode('add_location')" class="tool-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-semibold transition-all shadow">
+                        <i class="fa-solid fa-location-dot text-amber-400"></i>
+                        <span>+ Nova Localização</span>
+                    </button>
+                    <button id="toolDrawBorderBtn" onclick="setMode('draw_border')" class="tool-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-emerald-500/50 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-xs font-semibold transition-all shadow">
+                        <i class="fa-solid fa-draw-polygon text-emerald-400"></i>
+                        <span>+ Nova Fronteira</span>
+                    </button>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <button id="toolPanBtn" onclick="setMode('pan')" class="tool-btn flex-1 py-1.5 px-2.5 rounded-lg border border-amber-500/50 bg-gray-800/80 text-[11px] font-medium text-amber-300 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-hand"></i> Navegar no Mapa
+                    </button>
+                    <button onclick="fitGlobalOverview()" class="py-1.5 px-2.5 rounded-lg border border-gray-700 bg-gray-800/80 hover:border-amber-500/40 text-[11px] font-medium text-gray-300 hover:text-amber-200 flex items-center gap-1" title="Visão Panorâmica Global">
+                        <i class="fa-solid fa-globe"></i> Globo
+                    </button>
+                    <button onclick="fitAllEntities()" class="py-1.5 px-2.5 rounded-lg border border-gray-700 bg-gray-800/80 hover:border-amber-500/40 text-[11px] font-medium text-gray-300 hover:text-amber-200 flex items-center gap-1" title="Focar nos 4 Reinos">
+                        <i class="fa-solid fa-expand"></i> Reinos
+                    </button>
+                </div>
+
+                <!-- Busca Real no Mapa-Múndi (Países, Cidades ou Coordenadas) -->
+                <form onsubmit="searchRealPlace(event)" class="relative flex items-center">
+                    <input type="text" id="worldSearchInput" placeholder="Buscar país, cidade ou lat, lon..." class="w-full pl-3 pr-9 py-1.5 rounded-lg bg-obsidian border border-gray-700 text-xs text-gray-200 placeholder-gray-500 focus:border-amber-500 focus:outline-none">
+                    <button type="submit" id="worldSearchBtn" class="absolute right-1.5 p-1 text-gray-400 hover:text-amber-400 transition-colors" title="Buscar no Mapa-Múndi Real">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Abas -->
+            <div class="flex border-b border-gray-800 bg-obsidian/50 text-xs font-medium">
+                <button id="tabLocations" onclick="switchTab('locations')" class="flex-1 py-2.5 px-2 border-b-2 border-amber-500 text-amber-300 flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-monument"></i>
+                    <span>Localizações (<span id="locCount">4</span>)</span>
+                </button>
+                <button id="tabBorders" onclick="switchTab('borders')" class="flex-1 py-2.5 px-2 border-b-2 border-transparent text-gray-400 hover:text-gray-200 flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-vector-square"></i>
+                    <span>Fronteiras (<span id="borderCount">4</span>)</span>
+                </button>
+                <button id="tabSettings" onclick="switchTab('settings')" class="py-2.5 px-3 border-b-2 border-transparent text-gray-400 hover:text-gray-200 flex items-center justify-center transition-colors" title="Estilos de Mapa & Dados">
+                    <i class="fa-solid fa-sliders"></i>
+                </button>
+            </div>
+
+            <!-- Conteúdo das Abas -->
+            <div class="flex-1 overflow-y-auto p-3 space-y-3">
+                
+                <!-- ABA 1: LOCALIZAÇÕES -->
+                <div id="panelLocations" class="space-y-2.5">
+                    <div id="locationsList" class="space-y-2.5"></div>
+                </div>
+
+                <!-- ABA 2: FRONTEIRAS -->
+                <div id="panelBorders" class="hidden space-y-2.5">
+                    <div id="bordersList" class="space-y-2.5"></div>
+                </div>
+
+                <!-- ABA 3: ESTILO DO MAPA & ARQUIVO -->
+                <div id="panelSettings" class="hidden space-y-4">
+                    <div>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Camada do Mapa-Múndi Real</h3>
+                        <div class="grid grid-cols-1 gap-2">
+                            <button onclick="changeMapStyle('voyager')" id="style-voyager" class="map-style-btn flex items-center justify-between p-2.5 rounded-xl border border-amber-500/60 bg-amber-500/10 text-left">
+                                <div>
+                                    <div class="text-xs font-semibold text-amber-200">Mapa Político & Geográfico</div>
+                                    <div class="text-[11px] text-gray-400">CartoDB Voyager — países, rios e cidades reais</div>
+                                </div>
+                                <i class="fa-solid fa-check text-amber-400"></i>
+                            </button>
+                            <button onclick="changeMapStyle('satellite')" id="style-satellite" class="map-style-btn flex items-center justify-between p-2.5 rounded-xl border border-gray-700 bg-gray-800/50 text-left hover:border-gray-600">
+                                <div>
+                                    <div class="text-xs font-semibold text-gray-200">Satélite Real (Alta Definição)</div>
+                                    <div class="text-[11px] text-gray-400">Esri World Imagery — fotografia orbital real</div>
+                                </div>
+                                <i class="fa-solid fa-check text-amber-400 hidden"></i>
+                            </button>
+                            <button onclick="changeMapStyle('dark')" id="style-dark" class="map-style-btn flex items-center justify-between p-2.5 rounded-xl border border-gray-700 bg-gray-800/50 text-left hover:border-gray-600">
+                                <div>
+                                    <div class="text-xs font-semibold text-gray-200">Cartografia Escura</div>
+                                    <div class="text-[11px] text-gray-400">CartoDB Dark Matter — contraste noturno</div>
+                                </div>
+                                <i class="fa-solid fa-check text-amber-400 hidden"></i>
+                            </button>
+                            <button onclick="changeMapStyle('physical')" id="style-physical" class="map-style-btn flex items-center justify-between p-2.5 rounded-xl border border-gray-700 bg-gray-800/50 text-left hover:border-gray-600">
+                                <div>
+                                    <div class="text-xs font-semibold text-gray-200">Relevo Físico & Topografia</div>
+                                    <div class="text-[11px] text-gray-400">Esri World Shaded Relief / Topográfico</div>
+                                </div>
+                                <i class="fa-solid fa-check text-amber-400 hidden"></i>
+                            </button>
+                        </div>
+
+                        <div class="mt-3 p-2.5 rounded-xl bg-obsidian/80 border border-gray-800 flex items-center justify-between">
+                            <div>
+                                <div class="text-xs font-medium text-gray-200">Contornos Oficiais dos Países</div>
+                                <div class="text-[10px] text-gray-400">Fronteiras políticas mundiais (world-atlas)</div>
+                            </div>
+                            <input type="checkbox" id="toggleWorldBorders" checked onchange="toggleCountryOutlines(this.checked)" class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-gray-800 space-y-2">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Backup & Restauração</h3>
+                        <button onclick="exportWorldData()" class="w-full py-2.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-medium text-gray-200 flex items-center justify-center gap-2 transition-colors">
+                            <i class="fa-solid fa-download text-amber-400"></i> Exportar Mapa (.JSON)
+                        </button>
+                        <label class="w-full py-2.5 px-3 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-medium text-gray-200 flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                            <i class="fa-solid fa-upload text-emerald-400"></i> Importar Mapa (.JSON)
+                            <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="importWorldData(event)">
+                        </label>
+                        <button onclick="openResetConfirm()" class="w-full py-2.5 px-3 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-800/50 text-xs font-medium text-rose-300 flex items-center justify-center gap-2 transition-colors">
+                            <i class="fa-solid fa-rotate-left"></i> Resetar para os 4 Reinos Originais
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rodapé Coordenadas -->
+            <div class="p-2.5 bg-obsidian border-t border-gray-800 flex items-center justify-between text-[11px] text-gray-400 font-mono">
+                <span id="cursorCoords">LAT: 28.00° | LON: 35.00°</span>
+                <span id="renderStatus" class="text-emerald-400 flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> Ativo
+                </span>
+            </div>
+        </aside>
+
+        <!-- Área Principal do Mapa -->
+        <main id="map-container">
+            
+            <!-- Botão Flutuante para Reabrir Painel quando recolhido -->
+            <button id="openSidebarBtn" onclick="toggleSidebar()" class="hidden fixed top-4 left-4 z-20 px-3.5 py-2.5 rounded-xl bg-slatepanel/95 border border-amber-500/50 text-amber-200 shadow-2xl backdrop-blur flex items-center gap-2 text-xs font-semibold hover:bg-gray-800">
+                <i class="fa-solid fa-bars text-amber-400"></i>
+                <span>Atlas Mundial</span>
+            </button>
+
+            <!-- Barra Flutuante de Seletor Rápido de Estilo (Canto Superior Direito) -->
+            <div class="fixed top-4 right-4 z-20 hidden sm:flex items-center gap-1.5 bg-slatepanel/90 backdrop-blur-md border border-gray-700/80 p-1.5 rounded-xl shadow-xl">
+                <button onclick="changeMapStyle('voyager')" data-quickstyle="voyager" class="quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40">Mapa Real</button>
+                <button onclick="changeMapStyle('satellite')" data-quickstyle="satellite" class="quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-gray-300 hover:bg-gray-800">Satélite</button>
+                <button onclick="changeMapStyle('dark')" data-quickstyle="dark" class="quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-gray-300 hover:bg-gray-800">Escuro</button>
+                <button onclick="changeMapStyle('physical')" data-quickstyle="physical" class="quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-gray-300 hover:bg-gray-800">Relevo</button>
+            </div>
+
+            <!-- Banner de Instrução Dinâmica -->
+            <div id="actionBanner" class="hidden fixed top-16 sm:top-4 left-1/2 transform -translate-x-1/2 z-20 w-[92%] max-w-xl bg-slatepanel/95 backdrop-blur-md border border-amber-500/60 rounded-2xl p-3.5 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div id="bannerIcon" class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-location-dot"></i>
+                    </div>
+                    <div>
+                        <div id="bannerTitle" class="text-xs sm:text-sm font-bold text-amber-100">Nova Localização</div>
+                        <div id="bannerSubtitle" class="text-[11px] text-gray-300">Clique no mapa para posicionar o pino.</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+                    <button id="undoVertexBtn" onclick="undoLastVertex()" class="hidden px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs text-gray-200 border border-gray-600">
+                        <i class="fa-solid fa-undo mr-1"></i> Desfazer
+                    </button>
+                    <button id="finishDrawBtn" onclick="finishDrawingBorder()" class="hidden px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-lg">
+                        <i class="fa-solid fa-check mr-1"></i> Concluir Fronteira
+                    </button>
+                    <button onclick="cancelActiveAction()" class="px-3 py-1.5 rounded-lg bg-rose-600/85 hover:bg-rose-600 text-xs font-medium text-white">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+
+            <!-- Notificação Toast -->
+            <div id="toastNotification" class="pointer-events-none fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 translate-y-20 opacity-0 transition-all duration-300 bg-slatepanel border border-amber-500/50 text-gray-100 px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5">
+                <i id="toastIcon" class="fa-solid fa-circle-check text-amber-400"></i>
+                <span id="toastMessage" class="text-xs font-medium">Ação concluída!</span>
+            </div>
+
+            <!-- Container Principal do Leaflet -->
+            <div id="map"></div>
+        </main>
+    </div>
+
+    <!-- MODAL 1: CRIAR / EDITAR LOCALIZAÇÃO -->
+    <div id="locationModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slatepanel border border-amber-500/40 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-gray-800 bg-obsidian flex items-center justify-between">
+                <h2 id="locModalTitle" class="font-mythic font-bold text-base text-amber-200 flex items-center gap-2">
+                    <i class="fa-solid fa-location-dot text-amber-400"></i> Nova Localização
+                </h2>
+                <button onclick="closeLocationModal()" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="locationForm" onsubmit="saveLocationForm(event)" class="p-4 space-y-3.5">
+                <input type="hidden" id="locId">
+                
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="col-span-2">
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Nome da Localização *</label>
+                        <input type="text" id="locName" required placeholder="Ex: Edin" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-sm text-white focus:border-amber-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Ordem / Numeração</label>
+                        <input type="text" id="locCode" maxlength="12" placeholder="Ex: Diš (1)" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-xs text-center font-mythic font-bold text-amber-300 focus:border-amber-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Governante *</label>
+                    <input type="text" id="locRuler" required placeholder="Ex: Enlil (Senhor de Edin)" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-sm text-white focus:border-amber-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Latitude</label>
+                        <input type="number" step="any" id="locLat" required class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-xs font-mono text-gray-200 focus:border-amber-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Longitude</label>
+                        <input type="number" step="any" id="locLng" required class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-xs font-mono text-gray-200 focus:border-amber-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Cor do Marcador</label>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button type="button" onclick="selectLocColor('#d97706')" class="w-7 h-7 rounded-full bg-amber-600 border-2 border-white shadow"></button>
+                        <button type="button" onclick="selectLocColor('#0284c7')" class="w-7 h-7 rounded-full bg-sky-600 border-2 border-transparent hover:border-white"></button>
+                        <button type="button" onclick="selectLocColor('#e11d48')" class="w-7 h-7 rounded-full bg-rose-600 border-2 border-transparent hover:border-white"></button>
+                        <button type="button" onclick="selectLocColor('#0d9488')" class="w-7 h-7 rounded-full bg-teal-600 border-2 border-transparent hover:border-white"></button>
+                        <button type="button" onclick="selectLocColor('#7c3aed')" class="w-7 h-7 rounded-full bg-violet-600 border-2 border-transparent hover:border-white"></button>
+                        <button type="button" onclick="selectLocColor('#16a34a')" class="w-7 h-7 rounded-full bg-green-600 border-2 border-transparent hover:border-white"></button>
+                        <input type="color" id="locColor" value="#d97706" class="w-8 h-8 rounded cursor-pointer bg-transparent border-0">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Descrição / Crônicas</label>
+                    <textarea id="locDesc" rows="2" placeholder="Detalhes históricos ou geográficos..." class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-xs text-gray-200 focus:border-amber-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-gray-800">
+                    <button type="button" onclick="closeLocationModal()" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-medium text-gray-300">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white shadow-lg">Salvar Localização</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: CRIAR / EDITAR FRONTEIRA -->
+    <div id="borderModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slatepanel border border-emerald-500/40 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-4 border-b border-gray-800 bg-obsidian flex items-center justify-between">
+                <h2 id="borderModalTitle" class="font-mythic font-bold text-base text-emerald-200 flex items-center gap-2">
+                    <i class="fa-solid fa-draw-polygon text-emerald-400"></i> Delimitar Fronteira
+                </h2>
+                <button onclick="closeBorderModal()" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="borderForm" onsubmit="saveBorderForm(event)" class="p-4 space-y-3.5">
+                <input type="hidden" id="borderId">
+                
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Nome da Fronteira / Território *</label>
+                    <input type="text" id="borderName" required placeholder="Ex: Reino de Edin" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Soberano Governante</label>
+                    <input type="text" id="borderRuler" placeholder="Ex: Enlil senhor de Edin" class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-sm text-white focus:border-emerald-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Cor Territorial</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="borderColor" value="#10b981" class="w-10 h-9 rounded cursor-pointer bg-obsidian border border-gray-700">
+                            <span id="borderColorHex" class="text-xs font-mono text-gray-400">#10B981</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-gray-300 mb-1">Preenchimento (<span id="opacityVal">26%</span>)</label>
+                        <input type="range" id="borderOpacity" min="0.05" max="0.75" step="0.05" value="0.26" oninput="document.getElementById('opacityVal').textContent = Math.round(this.value*100)+'%'" class="w-full accent-emerald-500 mt-2">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1">Notas Territoriais</label>
+                    <textarea id="borderNotes" rows="2" placeholder="Observações sobre esta fronteira..." class="w-full px-3 py-2 rounded-xl bg-obsidian border border-gray-700 text-xs text-gray-200 focus:border-emerald-500 focus:outline-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-gray-800">
+                    <button type="button" onclick="closeBorderModal()" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-medium text-gray-300">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-lg">Salvar Fronteira</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: CONFIRMAÇÃO -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slatepanel border border-rose-500/40 rounded-2xl w-full max-w-sm shadow-2xl p-5 space-y-4">
+            <div class="flex items-center gap-3 text-rose-400">
+                <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+                <h3 id="confirmTitle" class="font-bold text-base text-white">Confirmar Ação</h3>
+            </div>
+            <p id="confirmMessage" class="text-xs text-gray-300 leading-relaxed">Deseja prosseguir?</p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-medium text-gray-300">Cancelar</button>
+                <button id="confirmExecuteBtn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet 1.9.4 JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        /**
+         * 1. DADOS INICIAIS (Os 4 Lugares: Edin, Hem-Lha, Zamush e Ninmah, com suas ordens e governantes)
+         */
+        const DEFAULT_DATA = {
+            locations: [
+                {
+                    id: 'loc-1',
+                    code: 'Diš (1)',
+                    name: 'Edin',
+                    ruler: 'Enlil (Senhor de Edin)',
+                    lat: 31.85,
+                    lng: 45.45,
+                    color: '#d97706',
+                    description: 'Planícies centrais de Edin entre os grandes rios, governadas sob o cetro de Enlil.'
+                },
+                {
+                    id: 'loc-2',
+                    code: 'Min (2)',
+                    name: 'Hem-Lha',
+                    ruler: 'Enki (Senhor de Hem-Lha)',
+                    lat: 29.80,
+                    lng: 48.05,
+                    color: '#0284c7',
+                    description: 'Domínio das águas profundas e estuários meridionais de Hem-Lha, sob a regência de Enki.'
+                },
+                {
+                    id: 'loc-3',
+                    code: 'Eš (3)',
+                    name: 'Zamush',
+                    ruler: 'Innana (Senhora de Zamush)',
+                    lat: 37.05,
+                    lng: 39.20,
+                    color: '#e11d48',
+                    description: 'Cidadela das terras altas setentrionais de Zamush, governada por Innana.'
+                },
+                {
+                    id: 'loc-4',
+                    code: 'Limmu (4)',
+                    name: 'Ninmah',
+                    ruler: 'Sinai (Senhor de Ninmah)',
+                    lat: 29.45,
+                    lng: 33.85,
+                    color: '#0d9488',
+                    description: 'Bastião montanhoso e encruzilhada ocidental de Ninmah, sob o domínio de Sinai.'
+                }
+            ],
+            borders: [
+                {
+                    id: 'border-1',
+                    name: 'Edin — Diš (1)',
+                    ruler: 'Enlil (Senhor de Edin)',
+                    color: '#d97706',
+                    opacity: 0.28,
+                    notes: 'Fronteira territorial de Edin.',
+                    latlngs: [
+                        [33.8, 43.3],
+                        [34.0, 46.8],
+                        [31.1, 47.2],
+                        [30.7, 43.9]
+                    ]
+                },
+                {
+                    id: 'border-2',
+                    name: 'Hem-Lha — Min (2)',
+                    ruler: 'Enki (Senhor de Hem-Lha)',
+                    color: '#0284c7',
+                    opacity: 0.28,
+                    notes: 'Território costeiro e fluvial de Hem-Lha.',
+                    latlngs: [
+                        [30.9, 46.9],
+                        [31.1, 50.1],
+                        [28.2, 50.3],
+                        [28.1, 47.0]
+                    ]
+                },
+                {
+                    id: 'border-3',
+                    name: 'Zamush — Eš (3)',
+                    ruler: 'Innana (Senhora de Zamush)',
+                    color: '#e11d48',
+                    opacity: 0.28,
+                    notes: 'Domínio setentrional de Zamush.',
+                    latlngs: [
+                        [38.5, 37.2],
+                        [38.7, 41.8],
+                        [35.6, 41.5],
+                        [35.5, 37.4]
+                    ]
+                },
+                {
+                    id: 'border-4',
+                    name: 'Ninmah — Limmu (4)',
+                    ruler: 'Sinai (Senhor de Ninmah)',
+                    color: '#0d9488',
+                    opacity: 0.28,
+                    notes: 'Fronteira peninsular e montanhosa de Ninmah.',
+                    latlngs: [
+                        [31.2, 32.3],
+                        [31.3, 35.6],
+                        [27.7, 35.0],
+                        [27.8, 32.8]
+                    ]
+                }
+            ]
+        };
+
+        // Variáveis Globais de Estado
+        let worldData = { locations: [], borders: [] };
+        let map = null;
+        let currentTileLayer = null;
+        let currentLabelsOverlay = null;
+        let officialWorldLayer = null;
+        let currentStyleKey = 'voyager';
+        let currentMode = 'pan';
+        let tileErrorCount = 0;
+
+        const markerLayers = {};
+        const polygonLayers = {};
+
+        // Estado de desenho e edição de polígonos
+        let drawingVertices = [];
+        let tempPolyline = null;
+        let tempPolygonPreview = null;
+        let tempVertexMarkers = [];
+        let pendingBorderLatLngs = null;
+        let vertexEditHandles = [];
+
+        // Provedores de Mapas Reais de Alta Definição (com política referrerPolicy neutra)
+        const REAL_MAP_PROVIDERS = {
+            voyager: {
+                name: 'Mapa Político & Geográfico',
+                url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+                subdomains: 'abcd',
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                isLight: true,
+                fallbackNext: 'osm'
+            },
+            satellite: {
+                name: 'Satélite Real (Alta Definição)',
+                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                labelsUrl: 'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
+                attribution: '&copy; Esri World Imagery &copy; CARTO',
+                isLight: false,
+                fallbackNext: 'voyager'
+            },
+            dark: {
+                name: 'Cartografia Escura',
+                url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+                subdomains: 'abcd',
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                isLight: false,
+                fallbackNext: 'osm'
+            },
+            physical: {
+                name: 'Relevo Físico & Topografia',
+                url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+                attribution: '&copy; Esri World Topographic Map',
+                isLight: true,
+                fallbackNext: 'voyager'
+            },
+            osm: {
+                name: 'OpenStreetMap Padrão',
+                url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                attribution: '&copy; OpenStreetMap contributors',
+                isLight: true,
+                fallbackNext: null
+            }
+        };
+
+        // Inicialização robusta com ResizeObserver + múltiplos invalidateSize()
+        window.addEventListener('load', () => {
+            loadWorldData();
+            initMap();
+            loadOfficialWorldAtlasMesh();
+            renderAllEntities();
+
+            const mapContainer = document.getElementById('map-container');
+            if (window.ResizeObserver && mapContainer) {
+                const ro = new ResizeObserver(() => {
+                    if (map) map.invalidateSize();
+                });
+                ro.observe(mapContainer);
+            }
+
+            setTimeout(() => { if (map) map.invalidateSize(); }, 0);
+            setTimeout(() => { if (map) map.invalidateSize(); }, 250);
+            setTimeout(() => { if (map) map.invalidateSize(); }, 750);
+        });
+
+        window.addEventListener('resize', () => {
+            if (map) map.invalidateSize();
+        });
+
+        // Atalhos de teclado
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && currentMode === 'draw_border' && drawingVertices.length >= 3) {
+                e.preventDefault();
+                finishDrawingBorder();
+            } else if (e.key === 'Escape' && currentMode !== 'pan') {
+                cancelActiveAction();
+            }
+        });
+
+        // Persistência LocalStorage
+        function loadWorldData() {
+            try {
+                const saved = localStorage.getItem('atlas_mundial_real_v4');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && Array.isArray(parsed.locations) && Array.isArray(parsed.borders) && parsed.locations.length > 0) {
+                        worldData = parsed;
+                        return;
+                    }
+                }
+            } catch (err) {
+                console.warn('Falha ao ler localStorage:', err);
+            }
+            worldData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            saveWorldData();
+        }
+
+        function saveWorldData() {
+            try {
+                localStorage.setItem('atlas_mundial_real_v4', JSON.stringify(worldData));
+            } catch (err) {
+                console.warn('Falha ao gravar localStorage:', err);
+            }
+        }
+
+        // Inicializa o Mapa-Múndi Real
+        function initMap() {
+            map = L.map('map', {
+                center: [26.0, 34.0],
+                zoom: 3,
+                minZoom: 2,
+                maxZoom: 18,
+                zoomControl: false,
+                worldCopyJump: true
+            });
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            // Inicia diretamente com o Mapa-Múndi Real (CartoDB Voyager)
+            changeMapStyle('voyager', true);
+
+            // Atualiza coordenadas no rodapé
+            map.on('mousemove', (e) => {
+                const lat = e.latlng.lat.toFixed(3);
+                const lng = e.latlng.lng.toFixed(3);
+                document.getElementById('cursorCoords').textContent = `LAT: ${lat}° | LON: ${lng}°`;
+            });
+
+            // Eventos de clique no mapa para criação
+            map.on('click', (e) => {
+                if (currentMode === 'add_location') {
+                    openLocationModal(null, e.latlng.lat, e.latlng.lng);
+                    setMode('pan');
+                } else if (currentMode === 'draw_border') {
+                    addBorderVertex(e.latlng);
+                }
+            });
+
+            map.on('dblclick', (e) => {
+                if (currentMode === 'draw_border' && drawingVertices.length >= 3) {
+                    L.DomEvent.stopPropagation(e);
+                    finishDrawingBorder();
+                }
+            });
+        }
+
+        // Carrega a malha cartográfica real oficial dos países da Terra (world-atlas 110m via jsDelivr)
+        async function loadOfficialWorldAtlasMesh() {
+            try {
+                const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+                if (!res.ok) return;
+                const topology = await res.json();
+                if (!window.topojson || !topology.objects || !topology.objects.countries) return;
+
+                const geojson = topojson.feature(topology, topology.objects.countries);
+                officialWorldLayer = L.geoJSON(geojson, {
+                    style: () => getOfficialMeshStyle(currentStyleKey),
+                    interactive: false
+                });
+
+                if (document.getElementById('toggleWorldBorders')?.checked) {
+                    officialWorldLayer.addTo(map);
+                }
+            } catch (err) {
+                console.warn('Malha oficial world-atlas indisponível:', err);
+            }
+        }
+
+        function getOfficialMeshStyle(styleKey) {
+            const isLight = REAL_MAP_PROVIDERS[styleKey]?.isLight;
+            return {
+                fillColor: 'transparent',
+                fillOpacity: 0,
+                color: isLight ? 'rgba(71, 85, 105, 0.35)' : 'rgba(248, 250, 252, 0.25)',
+                weight: 1,
+                dashArray: '2, 2'
+            };
+        }
+
+        function toggleCountryOutlines(enabled) {
+            if (!officialWorldLayer || !map) return;
+            if (enabled) {
+                officialWorldLayer.addTo(map);
+            } else {
+                map.removeLayer(officialWorldLayer);
+            }
+        }
+
+        // Alterna Estilo do Mapa-Múndi Real com Fallback Automático
+        function changeMapStyle(styleKey, silent = false) {
+            const provider = REAL_MAP_PROVIDERS[styleKey] || REAL_MAP_PROVIDERS.voyager;
+            currentStyleKey = styleKey;
+            tileErrorCount = 0;
+
+            const mapEl = document.getElementById('map');
+            if (provider.isLight) {
+                mapEl.classList.add('theme-light');
+            } else {
+                mapEl.classList.remove('theme-light');
+            }
+
+            if (currentTileLayer) {
+                map.removeLayer(currentTileLayer);
+                currentTileLayer = null;
+            }
+            if (currentLabelsOverlay) {
+                map.removeLayer(currentLabelsOverlay);
+                currentLabelsOverlay = null;
+            }
+
+            const tileOptions = {
+                attribution: provider.attribution,
+                maxZoom: 18,
+                crossOrigin: true
+            };
+            if (provider.subdomains) {
+                tileOptions.subdomains = provider.subdomains;
+            }
+
+            currentTileLayer = L.tileLayer(provider.url, tileOptions);
+
+            // Fallback automático caso algum provedor de mapa real falhe
+            currentTileLayer.on('tileerror', () => {
+                tileErrorCount++;
+                if (tileErrorCount === 4 && provider.fallbackNext) {
+                    console.warn(`Alternando automaticamente de ${styleKey} para ${provider.fallbackNext}...`);
+                    changeMapStyle(provider.fallbackNext, true);
+                }
+            });
+
+            currentTileLayer.addTo(map);
+
+            // Se for Satélite Real, adiciona camada transparente com nomes reais de países, mares e cidades
+            if (provider.labelsUrl) {
+                currentLabelsOverlay = L.tileLayer(provider.labelsUrl, {
+                    subdomains: 'abcd',
+                    maxZoom: 18,
+                    opacity: 0.9,
+                    crossOrigin: true
+                }).addTo(map);
+            }
+
+            if (officialWorldLayer) {
+                officialWorldLayer.setStyle(getOfficialMeshStyle(styleKey));
+            }
+
+            // Atualiza botões da barra lateral
+            document.querySelectorAll('.map-style-btn').forEach(btn => {
+                btn.classList.remove('border-amber-500/60', 'bg-amber-500/10');
+                btn.classList.add('border-gray-700', 'bg-gray-800/50');
+                btn.querySelector('i').classList.add('hidden');
+            });
+            const activeSidebarBtn = document.getElementById(`style-${styleKey}`);
+            if (activeSidebarBtn) {
+                activeSidebarBtn.classList.remove('border-gray-700', 'bg-gray-800/50');
+                activeSidebarBtn.classList.add('border-amber-500/60', 'bg-amber-500/10');
+                activeSidebarBtn.querySelector('i').classList.remove('hidden');
+            }
+
+            // Atualiza botões rápidos flutuantes
+            document.querySelectorAll('.quick-style-btn').forEach(btn => {
+                if (btn.dataset.quickstyle === styleKey) {
+                    btn.className = 'quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                } else {
+                    btn.className = 'quick-style-btn px-2.5 py-1 rounded-lg text-[11px] font-medium text-gray-300 hover:bg-gray-800';
+                }
+            });
+
+            if (!silent) {
+                showToast(`Mapa: ${provider.name}`);
+            }
+        }
+
+        // Busca de Lugares Reais ou Coordenadas no Mapa-Múndi (Nominatim OpenStreetMap)
+        async function searchRealPlace(e) {
+            e.preventDefault();
+            const input = document.getElementById('worldSearchInput');
+            const query = input.value.trim();
+            if (!query) return;
+
+            // Verifica se são coordenadas diretas "lat, lon"
+            const coordMatch = query.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+            if (coordMatch) {
+                const lat = parseFloat(coordMatch[1]);
+                const lng = parseFloat(coordMatch[2]);
+                if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                    map.flyTo([lat, lng], 7, { duration: 1.2 });
+                    showToast(`Coordenadas: ${lat.toFixed(3)}°, ${lng.toFixed(3)}°`);
+                    closeSidebarOnMobile();
+                    return;
+                }
+            }
+
+            const btn = document.getElementById('worldSearchBtn');
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs text-amber-400"></i>';
+
+            try {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+                const res = await fetch(url, { headers: { 'Accept-Language': 'pt-BR,pt;q=0.9' } });
+                const results = await res.json();
+                if (results && results.length > 0) {
+                    const place = results[0];
+                    const lat = parseFloat(place.lat);
+                    const lng = parseFloat(place.lon);
+                    map.flyTo([lat, lng], 6, { duration: 1.2 });
+                    showToast(`Localizado: ${place.display_name.split(',')[0]}`);
+                    closeSidebarOnMobile();
+                } else {
+                    showToast('Lugar não encontrado no mapa-múndi.', 'error');
+                }
+            } catch (err) {
+                showToast('Erro ao consultar busca geográfica.', 'error');
+            } finally {
+                btn.innerHTML = '<i class="fa-solid fa-magnifying-glass text-xs"></i>';
+            }
+        }
+
+        // ==========================================
+        // MODOS DE INTERAÇÃO E FERRAMENTAS
+        // ==========================================
+        function setMode(mode) {
+            if (currentMode === 'draw_border' && mode !== 'draw_border') {
+                clearDrawingPreview();
+            }
+            if (currentMode === 'edit_border' && mode !== 'edit_border') {
+                stopEditingBorderVertices();
+            }
+
+            currentMode = mode;
+            const body = document.body;
+            const banner = document.getElementById('actionBanner');
+            const bannerTitle = document.getElementById('bannerTitle');
+            const bannerSubtitle = document.getElementById('bannerSubtitle');
+            const bannerIcon = document.getElementById('bannerIcon');
+            const finishBtn = document.getElementById('finishDrawBtn');
+            const undoBtn = document.getElementById('undoVertexBtn');
+
+            finishBtn.classList.add('hidden');
+            undoBtn.classList.add('hidden');
+
+            if (mode === 'pan') {
+                body.classList.remove('cursor-crosshair');
+                banner.classList.add('hidden');
+                map.doubleClickZoom.enable();
+            } 
+            else if (mode === 'add_location') {
+                body.classList.add('cursor-crosshair');
+                banner.classList.remove('hidden');
+                bannerIcon.className = 'w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0';
+                bannerIcon.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+                bannerTitle.textContent = 'Modo: Nova Localização';
+                bannerSubtitle.textContent = 'Clique em qualquer lugar do mapa-múndi para posicionar o pino.';
+                closeSidebarOnMobile();
+            } 
+            else if (mode === 'draw_border') {
+                body.classList.add('cursor-crosshair');
+                map.doubleClickZoom.disable();
+                banner.classList.remove('hidden');
+                bannerIcon.className = 'w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0';
+                bannerIcon.innerHTML = '<i class="fa-solid fa-draw-polygon"></i>';
+                bannerTitle.textContent = 'Modo: Delimitar Nova Fronteira';
+                bannerSubtitle.textContent = 'Clique nos vértices desejados no mapa (mínimo 3 pontos). Pressione Enter ou duplo-clique para fechar.';
+                undoBtn.classList.remove('hidden');
+                closeSidebarOnMobile();
+            }
+            else if (mode === 'edit_border') {
+                body.classList.remove('cursor-crosshair');
+                banner.classList.remove('hidden');
+                bannerIcon.className = 'w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0';
+                bannerIcon.innerHTML = '<i class="fa-solid fa-pen-ruler"></i>';
+                bannerTitle.textContent = 'Editando Vértices da Fronteira';
+                bannerSubtitle.textContent = 'Arraste os pontos brancos para remodelar o território e recalcular a área.';
+                finishBtn.classList.remove('hidden');
+                finishBtn.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Concluir Edição';
+                finishBtn.onclick = () => {
+                    stopEditingBorderVertices();
+                    setMode('pan');
+                    showToast('Fronteira atualizada!');
+                };
+            }
+        }
+
+        function cancelActiveAction() {
+            setMode('pan');
+        }
+
+        // ==========================================
+        // DESENHO DE FRONTEIRAS (POLÍGONOS)
+        // ==========================================
+        function addBorderVertex(latlng) {
+            drawingVertices.push([latlng.lat, latlng.lng]);
+            updateDrawingPreview();
+
+            const finishBtn = document.getElementById('finishDrawBtn');
+            if (drawingVertices.length >= 3) {
+                finishBtn.classList.remove('hidden');
+                finishBtn.innerHTML = `<i class="fa-solid fa-check mr-1"></i> Concluir Fronteira (${drawingVertices.length})`;
+                finishBtn.onclick = finishDrawingBorder;
+            }
+        }
+
+        function undoLastVertex() {
+            if (drawingVertices.length > 0) {
+                drawingVertices.pop();
+                updateDrawingPreview();
+                const finishBtn = document.getElementById('finishDrawBtn');
+                if (drawingVertices.length < 3) {
+                    finishBtn.classList.add('hidden');
+                } else {
+                    finishBtn.innerHTML = `<i class="fa-solid fa-check mr-1"></i> Concluir Fronteira (${drawingVertices.length})`;
+                }
+            }
+        }
+
+        function updateDrawingPreview() {
+            if (tempPolyline) map.removeLayer(tempPolyline);
+            if (tempPolygonPreview) map.removeLayer(tempPolygonPreview);
+            tempVertexMarkers.forEach(m => map.removeLayer(m));
+            tempVertexMarkers = [];
+
+            if (drawingVertices.length === 0) return;
+
+            tempPolyline = L.polyline(drawingVertices, {
+                color: '#10b981',
+                weight: 3,
+                dashArray: '6, 6'
+            }).addTo(map);
+
+            if (drawingVertices.length >= 3) {
+                tempPolygonPreview = L.polygon(drawingVertices, {
+                    color: '#10b981',
+                    weight: 2,
+                    fillColor: '#10b981',
+                    fillOpacity: 0.22
+                }).addTo(map);
+            }
+
+            drawingVertices.forEach((coord, idx) => {
+                const icon = L.divIcon({
+                    className: idx === 0 ? 'vertex-handle vertex-handle-first' : 'vertex-handle',
+                    iconSize: idx === 0 ? [16, 16] : [14, 14]
+                });
+                const marker = L.marker(coord, { icon }).addTo(map);
+                if (idx === 0 && drawingVertices.length >= 3) {
+                    marker.on('click', (e) => {
+                        L.DomEvent.stopPropagation(e);
+                        finishDrawingBorder();
+                    });
+                }
+                tempVertexMarkers.push(marker);
+            });
+        }
+
+        function clearDrawingPreview() {
+            drawingVertices = [];
+            if (tempPolyline) { map.removeLayer(tempPolyline); tempPolyline = null; }
+            if (tempPolygonPreview) { map.removeLayer(tempPolygonPreview); tempPolygonPreview = null; }
+            tempVertexMarkers.forEach(m => map.removeLayer(m));
+            tempVertexMarkers = [];
+        }
+
+        function finishDrawingBorder() {
+            if (drawingVertices.length < 3) {
+                showToast('Marque pelo menos 3 pontos no mapa.', 'error');
+                return;
+            }
+            pendingBorderLatLngs = [...drawingVertices];
+            clearDrawingPreview();
+            setMode('pan');
+            openBorderModal(null);
+        }
+
+        // Edição de Vértices de Fronteiras Existentes
+        function startEditingBorderVertices(borderId) {
+            const border = worldData.borders.find(b => b.id === borderId);
+            if (!border) return;
+
+            setMode('edit_border');
+            const poly = polygonLayers[borderId];
+            if (poly) {
+                map.fitBounds(poly.getBounds(), { padding: [60, 60] });
+            }
+
+            border.latlngs.forEach((coord, index) => {
+                const handleIcon = L.divIcon({
+                    className: 'vertex-handle',
+                    iconSize: [14, 14]
+                });
+                const handle = L.marker(coord, {
+                    icon: handleIcon,
+                    draggable: true
+                }).addTo(map);
+
+                handle.on('drag', (e) => {
+                    const pos = e.target.getLatLng();
+                    border.latlngs[index] = [pos.lat, pos.lng];
+                    if (polygonLayers[borderId]) {
+                        polygonLayers[borderId].setLatLngs(border.latlngs);
+                    }
+                });
+
+                handle.on('dragend', () => {
+                    saveWorldData();
+                    renderAllEntities();
+                    // Reativa alças caso renderAllEntities tenha recriado o polígono
+                    stopEditingBorderVertices();
+                    startEditingBorderVertices(borderId);
+                });
+
+                vertexEditHandles.push(handle);
+            });
+        }
+
+        function stopEditingBorderVertices() {
+            vertexEditHandles.forEach(h => map.removeLayer(h));
+            vertexEditHandles = [];
+        }
+
+        // ==========================================
+        // RENDERIZAÇÃO DE LOCALIZAÇÕES E FRONTEIRAS
+        // ==========================================
+        function renderAllEntities() {
+            Object.values(markerLayers).forEach(l => map.removeLayer(l));
+            Object.values(polygonLayers).forEach(l => map.removeLayer(l));
+            for (const k in markerLayers) delete markerLayers[k];
+            for (const k in polygonLayers) delete polygonLayers[k];
+
+            // 1. Renderiza Polígonos de Fronteira
+            worldData.borders.forEach(border => {
+                const poly = L.polygon(border.latlngs, {
+                    color: border.color,
+                    weight: 2.5,
+                    opacity: 0.95,
+                    fillColor: border.color,
+                    fillOpacity: border.opacity ?? 0.26,
+                    lineJoin: 'round'
+                }).addTo(map);
+
+                const areaKm2 = calculatePolygonAreaKm2(border.latlngs);
+                poly.bindPopup(`
+                    <div class="min-w-[215px] space-y-2 p-1">
+                        <div class="flex items-center gap-2 border-b border-gray-700 pb-1.5">
+                            <span class="w-3 h-3 rounded-full shrink-0" style="background:${border.color}"></span>
+                            <h3 class="font-mythic font-bold text-sm text-amber-200">${escapeHtml(border.name)}</h3>
+                        </div>
+                        ${border.ruler ? `<p class="text-xs font-semibold text-gray-200"><i class="fa-solid fa-crown text-amber-400 mr-1"></i> ${escapeHtml(border.ruler)}</p>` : ''}
+                        <p class="text-[11px] text-gray-400"><i class="fa-solid fa-ruler-combined mr-1"></i> Área: <strong class="text-gray-200">${areaKm2.toLocaleString('pt-BR')} km²</strong></p>
+                        ${border.notes ? `<p class="text-xs text-gray-300 italic">"${escapeHtml(border.notes)}"</p>` : ''}
+                        <div class="pt-2 flex gap-1.5 border-t border-gray-800">
+                            <button onclick="map.closePopup(); startEditingBorderVertices('${border.id}')" class="flex-1 py-1 px-2 rounded bg-sky-600/30 hover:bg-sky-600/50 border border-sky-500/40 text-[11px] text-sky-200 font-medium">
+                                <i class="fa-solid fa-pen-ruler mr-1"></i> Editar Vértices
+                            </button>
+                            <button onclick="map.closePopup(); openBorderModal('${border.id}')" class="py-1 px-2 rounded bg-gray-700 hover:bg-gray-600 text-[11px] text-gray-200" title="Editar Dados">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                        </div>
+                    </div>
+                `);
+
+                polygonLayers[border.id] = poly;
+            });
+
+            // 2. Renderiza Marcadores Numerados das Localizações
+            worldData.locations.forEach(loc => {
+                const orderText = loc.code || '';
+                const numMatch = orderText.match(/\d+/);
+                const badgeSymbol = numMatch ? numMatch[0] : (orderText ? orderText.slice(0, 3) : '•');
+                const customIcon = L.divIcon({
+                    className: '',
+                    iconSize: [0, 0],
+                    html: `
+                        <div class="custom-pin-wrapper">
+                            <div class="pin-badge" style="background-color: ${loc.color};">
+                                <span class="pin-badge-inner">${escapeHtml(badgeSymbol)}</span>
+                            </div>
+                            <div class="pin-label">
+                                <div class="font-mythic font-bold text-[11px] text-amber-100 leading-tight">
+                                    ${escapeHtml(loc.name)} ${orderText ? `<span class="text-[9px] text-amber-400 font-semibold">• ${escapeHtml(orderText)}</span>` : ''}
+                                </div>
+                                <div class="text-[9px] text-gray-300 leading-tight">Gov: <span class="text-amber-200 font-medium">${escapeHtml(loc.ruler)}</span></div>
+                            </div>
+                        </div>
+                    `
+                });
+
+                const marker = L.marker([loc.lat, loc.lng], {
+                    icon: customIcon,
+                    draggable: true
+                }).addTo(map);
+
+                marker.on('dragend', (e) => {
+                    const pos = e.target.getLatLng();
+                    loc.lat = Number(pos.lat.toFixed(5));
+                    loc.lng = Number(pos.lng.toFixed(5));
+                    saveWorldData();
+                    renderLocationsList();
+                    showToast(`${loc.name} movido para ${loc.lat.toFixed(2)}°, ${loc.lng.toFixed(2)}°`);
+                });
+
+                marker.bindPopup(`
+                    <div class="min-w-[230px] space-y-2 p-1">
+                        <div class="flex items-center justify-between gap-2 border-b border-gray-700 pb-1.5">
+                            <h3 class="font-mythic font-bold text-sm text-amber-200">${escapeHtml(loc.name)}</h3>
+                            ${orderText ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mythic font-bold text-white shrink-0" style="background:${loc.color}">${escapeHtml(orderText)}</span>` : ''}
+                        </div>
+                        <p class="text-xs font-semibold text-amber-300"><i class="fa-solid fa-crown mr-1"></i> Governante: ${escapeHtml(loc.ruler)}</p>
+                        ${loc.description ? `<p class="text-xs text-gray-300 leading-relaxed">${escapeHtml(loc.description)}</p>` : ''}
+                        <div class="text-[10px] font-mono text-gray-400">
+                            LAT: ${loc.lat.toFixed(3)}° | LON: ${loc.lng.toFixed(3)}°
+                        </div>
+                        <div class="pt-2 flex gap-2 border-t border-gray-800">
+                            <button onclick="map.closePopup(); openLocationModal('${loc.id}')" class="flex-1 py-1.5 px-2 rounded-lg bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 text-xs text-amber-200 font-medium">
+                                <i class="fa-solid fa-pen mr-1"></i> Editar
+                            </button>
+                            <button onclick="map.closePopup(); confirmDeleteLocation('${loc.id}')" class="py-1.5 px-2.5 rounded-lg bg-rose-900/40 hover:bg-rose-800/60 border border-rose-500/40 text-xs text-rose-200">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `);
+
+                markerLayers[loc.id] = marker;
+            });
+
+            renderLocationsList();
+            renderBordersList();
+        }
+
+        function renderLocationsList() {
+            const container = document.getElementById('locationsList');
+            document.getElementById('locCount').textContent = worldData.locations.length;
+
+            if (worldData.locations.length === 0) {
+                container.innerHTML = `<div class="text-center py-8 text-xs text-gray-500 border border-dashed border-gray-800 rounded-xl">Nenhuma localização cadastrada.</div>`;
+                return;
+            }
+
+            container.innerHTML = worldData.locations.map(loc => {
+                const orderText = loc.code || '';
+                const numMatch = orderText.match(/\d+/);
+                const badgeSymbol = numMatch ? numMatch[0] : (orderText ? orderText.slice(0, 3) : '•');
+                return `
+                <div class="group bg-obsidian/90 hover:bg-gray-900 border border-gray-800 hover:border-amber-500/50 rounded-xl p-3 transition-all cursor-pointer shadow-sm" onclick="flyToLocation('${loc.id}')">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg flex items-center justify-center font-mythic font-bold text-sm text-white shrink-0 shadow" style="background-color: ${loc.color}">
+                                ${escapeHtml(badgeSymbol)}
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <h4 class="font-mythic font-bold text-sm text-amber-100 group-hover:text-amber-300 transition-colors">${escapeHtml(loc.name)}</h4>
+                                    ${orderText ? `<span class="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-[10px] font-mythic text-amber-300">${escapeHtml(orderText)}</span>` : ''}
+                                </div>
+                                <p class="text-xs text-amber-400/95 font-medium"><i class="fa-solid fa-crown text-[10px] mr-1"></i>${escapeHtml(loc.ruler)}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+                            <button onclick="openLocationModal('${loc.id}')" class="p-1.5 rounded-lg text-gray-400 hover:text-amber-300 hover:bg-gray-800" title="Editar">
+                                <i class="fa-solid fa-pen text-xs"></i>
+                            </button>
+                            <button onclick="confirmDeleteLocation('${loc.id}')" class="p-1.5 rounded-lg text-gray-400 hover:text-rose-400 hover:bg-gray-800" title="Excluir">
+                                <i class="fa-solid fa-trash text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                    ${loc.description ? `<p class="mt-2 text-[11px] text-gray-400 line-clamp-2 leading-relaxed">${escapeHtml(loc.description)}</p>` : ''}
+                </div>
+            `}).join('');
+        }
+
+        // ==========================================
+        // NAVEGAÇÃO NO MAPA
+        // ==========================================
+        function flyToLocation(id) {
+            const loc = worldData.locations.find(l => l.id === id);
+            if (!loc) return;
+            closeSidebarOnMobile();
+            map.flyTo([loc.lat, loc.lng], 6, { duration: 1.1 });
+            setTimeout(() => {
+                if (markerLayers[id]) markerLayers[id].openPopup();
+            }, 1150);
+        }
+
+        function flyToBorder(id) {
+            const poly = polygonLayers[id];
+            if (!poly) return;
+            closeSidebarOnMobile();
+            map.flyToBounds(poly.getBounds(), { padding: [50, 50], duration: 1.1 });
+            setTimeout(() => {
+                poly.openPopup();
+            }, 1150);
+        }
+
+        function fitAllEntities() {
+            const group = L.featureGroup([
+                ...Object.values(markerLayers),
+                ...Object.values(polygonLayers)
+            ]);
+            if (group.getLayers().length > 0) {
+                map.flyToBounds(group.getBounds(), { padding: [50, 50], duration: 1.1 });
+            }
+            closeSidebarOnMobile();
+        }
+
+        function fitGlobalOverview() {
+            map.flyTo([20, 10], 2, { duration: 1.1 });
+            closeSidebarOnMobile();
+        }
+
+        // ==========================================
+        // CRUD DE LOCALIZAÇÕES
+        // ==========================================
+        function openLocationModal(id = null, lat = null, lng = null) {
+            const modal = document.getElementById('locationModal');
+            const title = document.getElementById('locModalTitle');
+            
+            if (id) {
+                const loc = worldData.locations.find(l => l.id === id);
+                if (!loc) return;
+                title.innerHTML = '<i class="fa-solid fa-pen text-amber-400"></i> Editar Localização';
+                document.getElementById('locId').value = loc.id;
+                document.getElementById('locName').value = loc.name;
+                document.getElementById('locCode').value = loc.code || '';
+                document.getElementById('locRuler').value = loc.ruler;
+                document.getElementById('locLat').value = loc.lat;
+                document.getElementById('locLng').value = loc.lng;
+                document.getElementById('locColor').value = loc.color;
+                document.getElementById('locDesc').value = loc.description || '';
+            } else {
+                const nextNum = worldData.locations.length + 1;
+                title.innerHTML = '<i class="fa-solid fa-location-dot text-amber-400"></i> Nova Localização';
+                document.getElementById('locId').value = '';
+                document.getElementById('locName').value = '';
+                document.getElementById('locCode').value = String(nextNum);
+                document.getElementById('locRuler').value = '';
+                document.getElementById('locLat').value = lat !== null ? lat.toFixed(4) : map.getCenter().lat.toFixed(4);
+                document.getElementById('locLng').value = lng !== null ? lng.toFixed(4) : map.getCenter().lng.toFixed(4);
+                document.getElementById('locColor').value = '#d97706';
+                document.getElementById('locDesc').value = '';
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeLocationModal() {
+            document.getElementById('locationModal').classList.add('hidden');
+        }
+
+        function selectLocColor(hex) {
+            document.getElementById('locColor').value = hex;
+        }
+
+        function saveLocationForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('locId').value;
+            const payload = {
+                id: id || 'loc-' + Date.now(),
+                name: document.getElementById('locName').value.trim(),
+                code: document.getElementById('locCode').value.trim(),
+                ruler: document.getElementById('locRuler').value.trim(),
+                lat: parseFloat(document.getElementById('locLat').value),
+                lng: parseFloat(document.getElementById('locLng').value),
+                color: document.getElementById('locColor').value,
+                description: document.getElementById('locDesc').value.trim()
+            };
+
+            if (id) {
+                const idx = worldData.locations.findIndex(l => l.id === id);
+                if (idx !== -1) worldData.locations[idx] = payload;
+                showToast('Localização atualizada!');
+            } else {
+                worldData.locations.push(payload);
+                showToast(`"${payload.name}" criada no mapa!`);
+            }
+
+            saveWorldData();
+            renderAllEntities();
+            closeLocationModal();
+            switchTab('locations');
+        }
+
+        function confirmDeleteLocation(id) {
+            const loc = worldData.locations.find(l => l.id === id);
+            if (!loc) return;
+            openConfirmModal(
+                'Excluir Localização',
+                `Deseja remover "${loc.name}" (${loc.ruler}) do mapa?`,
+                () => {
+                    worldData.locations = worldData.locations.filter(l => l.id !== id);
+                    saveWorldData();
+                    renderAllEntities();
+                    showToast('Localização removida.');
+                }
+            );
+        }
+
+        // ==========================================
+        // CRUD DE FRONTEIRAS
+        // ==========================================
+        function openBorderModal(id = null) {
+            const modal = document.getElementById('borderModal');
+            const title = document.getElementById('borderModalTitle');
+            const colorInput = document.getElementById('borderColor');
+
+            colorInput.oninput = () => {
+                document.getElementById('borderColorHex').textContent = colorInput.value.toUpperCase();
+            };
+
+            if (id) {
+                const border = worldData.borders.find(b => b.id === id);
+                if (!border) return;
+                title.innerHTML = '<i class="fa-solid fa-pen text-emerald-400"></i> Editar Fronteira';
+                document.getElementById('borderId').value = border.id;
+                document.getElementById('borderName').value = border.name;
+                document.getElementById('borderRuler').value = border.ruler || '';
+                colorInput.value = border.color;
+                document.getElementById('borderColorHex').textContent = border.color.toUpperCase();
+                document.getElementById('borderOpacity').value = border.opacity ?? 0.26;
+                document.getElementById('opacityVal').textContent = Math.round((border.opacity ?? 0.26) * 100) + '%';
+                document.getElementById('borderNotes').value = border.notes || '';
+            } else {
+                title.innerHTML = '<i class="fa-solid fa-draw-polygon text-emerald-400"></i> Nova Fronteira Territorial';
+                document.getElementById('borderId').value = '';
+                document.getElementById('borderName').value = '';
+                document.getElementById('borderRuler').value = '';
+                colorInput.value = '#10b981';
+                document.getElementById('borderColorHex').textContent = '#10B981';
+                document.getElementById('borderOpacity').value = 0.26;
+                document.getElementById('opacityVal').textContent = '26%';
+                document.getElementById('borderNotes').value = '';
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeBorderModal() {
+            document.getElementById('borderModal').classList.add('hidden');
+            pendingBorderLatLngs = null;
+        }
+
+        function saveBorderForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('borderId').value;
+            const color = document.getElementById('borderColor').value;
+            const opacity = parseFloat(document.getElementById('borderOpacity').value);
+
+            if (id) {
+                const idx = worldData.borders.findIndex(b => b.id === id);
+                if (idx !== -1) {
+                    worldData.borders[idx].name = document.getElementById('borderName').value.trim();
+                    worldData.borders[idx].ruler = document.getElementById('borderRuler').value.trim();
+                    worldData.borders[idx].color = color;
+                    worldData.borders[idx].opacity = opacity;
+                    worldData.borders[idx].notes = document.getElementById('borderNotes').value.trim();
+                }
+                showToast('Fronteira atualizada!');
+            } else {
+                if (!pendingBorderLatLngs || pendingBorderLatLngs.length < 3) return;
+                const newBorder = {
+                    id: 'border-' + Date.now(),
+                    name: document.getElementById('borderName').value.trim(),
+                    ruler: document.getElementById('borderRuler').value.trim(),
+                    color,
+                    opacity,
+                    notes: document.getElementById('borderNotes').value.trim(),
+                    latlngs: pendingBorderLatLngs
+                };
+                worldData.borders.push(newBorder);
+                showToast(`Fronteira "${newBorder.name}" criada!`);
+            }
+
+            saveWorldData();
+            renderAllEntities();
+            closeBorderModal();
+            switchTab('borders');
+        }
+
+        function confirmDeleteBorder(id) {
+            const border = worldData.borders.find(b => b.id === id);
+            if (!border) return;
+            openConfirmModal(
+                'Excluir Fronteira',
+                `Deseja dissolver a fronteira "${border.name}"?`,
+                () => {
+                    worldData.borders = worldData.borders.filter(b => b.id !== id);
+                    saveWorldData();
+                    renderAllEntities();
+                    showToast('Fronteira removida.');
+                }
+            );
+        }
+
+        // ==========================================
+        // EXPORTAR / IMPORTAR / RESETAR
+        // ==========================================
+        function exportWorldData() {
+            const dataStr = JSON.stringify(worldData, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `atlas-mundial-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Mapa exportado em JSON!');
+        }
+
+        function importWorldData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.locations) && Array.isArray(imported.borders)) {
+                        worldData = imported;
+                        saveWorldData();
+                        renderAllEntities();
+                        fitAllEntities();
+                        showToast('Mapa importado com sucesso!');
+                    } else {
+                        showToast('Estrutura JSON inválida.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Erro ao ler arquivo JSON.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function openResetConfirm() {
+            openConfirmModal(
+                'Resetar para os 4 Reinos Originais',
+                'Isso restaurará Edin, Hem-Lha, Zamush e Ninmah com suas ordens (Diš, Min, Eš, Limmu), governantes e fronteiras originais.',
+                () => {
+                    worldData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+                    saveWorldData();
+                    renderAllEntities();
+                    fitAllEntities();
+                    showToast('Os 4 lugares originais foram restaurados!');
+                }
+            );
+        }
+
+        // ==========================================
+        // CONTROLE DE PAINEL RECOLHÍVEL & UTILITÁRIOS
+        // ==========================================
+        let sidebarOpen = true;
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const openBtn = document.getElementById('openSidebarBtn');
+            sidebarOpen = !sidebarOpen;
+
+            if (sidebarOpen) {
+                sidebar.classList.remove('-translate-x-full', 'md:hidden');
+                openBtn.classList.add('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full', 'md:hidden');
+                openBtn.classList.remove('hidden');
+            }
+
+            setTimeout(() => { if (map) map.invalidateSize(); }, 310);
+        }
+
+        function closeSidebarOnMobile() {
+            if (window.innerWidth < 768 && sidebarOpen) {
+                toggleSidebar();
+            }
+        }
+
+        function switchTab(tab) {
+            ['locations', 'borders', 'settings'].forEach(t => {
+                const btn = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+                const panel = document.getElementById('panel' + t.charAt(0).toUpperCase() + t.slice(1));
+                if (t === tab) {
+                    btn.classList.add('border-amber-500', 'text-amber-300');
+                    btn.classList.remove('border-transparent', 'text-gray-400');
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('border-amber-500', 'text-amber-300');
+                    btn.classList.add('border-transparent', 'text-gray-400');
+                    panel.classList.add('hidden');
+                }
+            });
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            document.getElementById('confirmExecuteBtn').onclick = () => {
+                closeConfirmModal();
+                onConfirm();
+            };
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        let toastTimer;
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toastNotification');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMessage').textContent = msg;
+            icon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : 'fa-solid fa-circle-check text-amber-400';
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function calculatePolygonAreaKm2(latlngs) {
+            if (!latlngs || latlngs.length < 3) return 0;
+            const R = 6371;
+            const toRad = deg => (deg * Math.PI) / 180;
+            let area = 0;
+            for (let i = 0; i < latlngs.length; i++) {
+                const [lat1, lon1] = latlngs[i];
+                const [lat2, lon2] = latlngs[(i + 1) % latlngs.length];
+                area += toRad(lon2 - lon1) * (2 + Math.sin(toRad(lat1)) + Math.sin(toRad(lat2)));
+            }
+            return Math.round(Math.abs((area * R * R) / 2));
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
