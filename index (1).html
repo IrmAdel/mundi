@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas do Mundo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;600&family=IM+Fell+English&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="titulo">Atlas do Mundo</h1>
+  <div id="barra"></div>
+</header>
+<section id="ghbar">
+  <label>Repositório<input id="c_repo" placeholder="usuario/repositorio"></label>
+  <label>Branch<input id="c_branch" placeholder="main"></label>
+  <label>Arquivo de dados<input id="c_arq" placeholder="data/mapa.json"></label>
+  <label>Token do GitHub<input id="c_token" type="password" placeholder="github_pat_..."></label>
+  <button onclick="salvarCfg()">🔑 Conectar</button>
+  <small class="aviso">Token fine-grained com <b>Contents: Read and write</b> só neste repositório. Fica guardado apenas neste navegador.</small>
+</section>
+<main>
+  <div id="mapa"></div>
+  <aside id="painel"></aside>
+</main>
+
+<input id="arqFundo" type="file" accept="image/*" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" onerror="document.getElementById('painel').textContent='A biblioteca do mapa (Leaflet) não carregou. Abra com internet, pelo GitHub Pages ou outro servidor.'"></script>
+<script src="app.js"></script>
+</body>
+</html>
