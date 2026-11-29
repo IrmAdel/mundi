@@ -1,0 +1,41 @@
+{
+  "mapa": { "titulo": "Meu Mundo", "imagem": "", "largura": 2000, "altura": 1200 },
+  "itens": [
+    {
+      "id": "i1",
+      "tipo": "territorio",
+      "nome": "Reino do Norte",
+      "descricao": "Terras frias e montanhosas.\nGovernado por um conselho de clãs.",
+      "imagens": [],
+      "cor": "#6a5acd",
+      "coords": [[1000, 500], [1000, 1100], [650, 1200], [600, 650]]
+    },
+    {
+      "id": "i2",
+      "tipo": "cidade",
+      "nome": "Altaforte",
+      "descricao": "Capital do Reino do Norte, cercada por muralhas de pedra negra.",
+      "imagens": [],
+      "cor": "#a8392e",
+      "coords": [820, 850]
+    },
+    {
+      "id": "i3",
+      "tipo": "vilarejo",
+      "nome": "Vau do Corvo",
+      "descricao": "Pequena vila de pescadores à beira do rio.",
+      "imagens": [],
+      "cor": "#c9a24b",
+      "coords": [700, 700]
+    },
+    {
+      "id": "i4",
+      "tipo": "fronteira",
+      "nome": "Fronteira do Sul",
+      "descricao": "Limite disputado entre o Reino do Norte e as terras vizinhas.",
+      "imagens": [],
+      "cor": "#a8392e",
+      "coords": [[600, 650], [620, 900], [650, 1200]]
+    }
+  ]
+}

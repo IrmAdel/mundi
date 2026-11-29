@@ -22,6 +22,8 @@ function fundoMapa() {
     ? L.imageOverlay(src(imagem), b)
     : L.rectangle(b, { color: '#5a4630', weight: 3, fillColor: '#d9c7a0', fillOpacity: 1, interactive: false });
   fundo.addTo(map).bringToBack();
+  if (!imagem) { for (let x = 200; x < w; x += 200) L.polyline([[0, x], [h, x]], { color: '#8a7350', weight: 1, opacity: .35, interactive: false }).addTo(map);
+    for (let y = 200; y < h; y += 200) L.polyline([[y, 0], [y, w]], { color: '#8a7350', weight: 1, opacity: .35, interactive: false }).addTo(map); }
   map.setMaxBounds([[-h / 2, -w / 2], [h * 1.5, w * 1.5]]);
   map.fitBounds(b);
 }
@@ -50,16 +52,19 @@ function render() {
 function barra() {
   const tools = Object.keys(TIPOS).concat('territorio', 'fronteira');
   $('#barra').innerHTML =
-    `<button onclick="alternar()">${editar ? '👁 Ver' : '✏️ Editar'}</button>` +
-    (editar
-      ? tools.map(t => `<button class="${ferr === t ? 'on' : ''}" onclick="ferramenta('${t}')">${TIPOS[t] || (t === 'territorio' ? '⬠' : '┅')} ${NOMES[t]}</button>`).join('') +
-        (pts.length ? `<button onclick="concluir()">✔ Concluir</button><button onclick="cancelar()">✖ Cancelar</button>` : '') +
-        `<button onclick="fundoDialogo()">🗺 Fundo</button><button onclick="baixar()">⬇ JSON</button><button onclick="salvar()">☁ Salvar no GitHub</button>`
-      : '');
+    `<span class="grupo">${tools.map(t => `<button class="${ferr === t ? 'on' : ''}" onclick="ferramenta('${t}')">${TIPOS[t] || (t === 'territorio' ? '⬠' : '┅')} ${NOMES[t]}</button>`).join('')}</span>` +
+    (pts.length ? `<span class="grupo"><button class="ok" onclick="concluir()">✔ Concluir</button><button onclick="cancelar()">✖ Cancelar</button></span>` : '') +
+    `<span class="grupo"><button onclick="alternar()">${editar ? '👁 Modo leitura' : '✏️ Modo edição'}</button><button onclick="fundoDialogo()">🗺 Fundo</button><button onclick="baixar()">⬇ JSON</button><button class="ok" onclick="salvar()">☁ Salvar no GitHub</button></span>`;
   $('#mapa').classList.toggle('desenhando', !!ferr);
 }
 function alternar() { editar = !editar; ferr = null; cancelar(); render(); painel(); barra(); }
-function ferramenta(t) { ferr = ferr === t ? null : t; cancelar(); barra(); }
+const DICAS = { cidade: 'Clique no mapa para colocar a cidade.', vilarejo: 'Clique no mapa para colocar o vilarejo.', local: 'Clique no mapa para marcar o local.', territorio: 'Clique para marcar os cantos do território (mínimo 3) e depois em ✔ Concluir.', fronteira: 'Clique para marcar os pontos da fronteira (mínimo 2) e depois em ✔ Concluir.' };
+function ferramenta(t) {
+  ferr = ferr === t ? null : t; pts = []; temp.clearLayers();
+  if (ferr && !editar) { editar = true; render(); }
+  barra(); selId = null; painel();
+  if (ferr) $('#painel').innerHTML = `<h2>${NOMES[ferr]}</h2><p>${DICAS[ferr]}</p>`;
+}
 function cancelar() { pts = []; temp.clearLayers(); barra(); }
 function preview() {
   temp.clearLayers();
@@ -84,7 +89,7 @@ map.on('click', e => {
 /* ---------- Painel lateral ---------- */
 function painel() {
   const i = dados.itens.find(x => x.id === selId), p = $('#painel');
-  if (!i) { p.innerHTML = `<p class="dica">${editar ? 'Escolha uma ferramenta e clique no mapa, ou clique em um item para editar.' : 'Clique em um item do mapa.'}</p>`; return; }
+  if (!i) { p.innerHTML = `<p class="dica">${editar ? 'Escolha uma ferramenta acima e clique no mapa, ou clique em um item para editá-lo.' : 'Clique em um item do mapa.'}</p>`; return; }
   const imgs = i.imagens || [];
   if (!editar) {
     p.innerHTML = `<h2>${esc(i.nome)}</h2><small>${NOMES[i.tipo]}</small><div class="desc">${esc(i.descricao).replace(/\n/g, '<br>')}</div>` +
@@ -180,7 +185,7 @@ async function carregar() {
   try {
     if (pronto()) { const f = await ghGet(cfg.arquivo || 'data/mapa.json'); if (f) dados = JSON.parse(dec(f.content)); }
     else dados = await (await fetch('data/mapa.json?' + Date.now())).json();
-  } catch (e) { console.warn('Usando dados padrão:', e); }
+  } catch (e) { console.warn('Usando dados padrão:', e); if (window.DADOS_PADRAO) dados = window.DADOS_PADRAO; }
   $('#titulo').textContent = dados.mapa.titulo;
   document.title = dados.mapa.titulo;
   fundoMapa(); render(); barra(); painel();
